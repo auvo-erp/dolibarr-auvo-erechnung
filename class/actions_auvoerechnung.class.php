@@ -495,7 +495,7 @@ class ActionsAuvoERechnung
 	 * @param string  $mainPdf     Main PDF path (source for the copy)
 	 * @param Societe $mysoc
 	 * @param string  $modulePath
-	 * @return array{ok:bool,msg:string}
+	 * @return array{ok:bool,msg:string,refused?:bool}
 	 */
 	protected function generateChorusPdf($invoice, $mainPdf, $mysoc, $modulePath)
 	{
@@ -516,7 +516,7 @@ class ActionsAuvoERechnung
 		$chorusPdf = preg_replace('/\.pdf$/i', '', $mainPdf).'-CHORUS.pdf';
 		$refused = $this->writeRefusedBy($chorusPdf, $invoice);
 		if ($refused !== '') {
-			return array('ok' => false, 'msg' => $refused);
+			return array('ok' => false, 'refused' => true, 'msg' => $refused);
 		}
 		if (!@copy($mainPdf, $chorusPdf)) {
 			dol_syslog('AuVo E-Rechnung Chorus: unable to copy PDF to '.$chorusPdf, LOG_ERR);
@@ -590,7 +590,7 @@ class ActionsAuvoERechnung
 	 * @param Societe $mysoc
 	 * @param string  $modulePath
 	 * @param bool    $force       Generate even if the third party does not expect XRechnung
-	 * @return array{ok:bool,msgs:string[]}|null  Result and messages, or null if the invoice is not applicable
+	 * @return array{ok:bool,msgs:string[],refused?:bool}|null  Result and messages (refused: another module did not allow the write), or null if the invoice is not applicable
 	 */
 	protected function generateXRechnungXml($invoice, $mysoc, $modulePath, $force = false)
 	{
@@ -605,7 +605,7 @@ class ActionsAuvoERechnung
 		}
 		$refused = $this->writeRefusedBy($target, $invoice);
 		if ($refused !== '') {
-			return ['ok' => false, 'msgs' => [$refused]];
+			return ['ok' => false, 'refused' => true, 'msgs' => [$refused]];
 		}
 		dol_mkdir(dirname($target));
 
@@ -675,7 +675,7 @@ class ActionsAuvoERechnung
 			return;
 		}
 		$res = $this->generateChorusPdf($invoice, $mainPdf, $mysoc, $modulePath);
-		setEventMessages($res['msg'], null, $res['ok'] ? 'mesgs' : 'warnings');
+		setEventMessages($res['msg'], null, $res['ok'] ? 'mesgs' : (empty($res['refused']) ? 'warnings' : 'errors'));
 	}
 
 	/**
@@ -702,7 +702,7 @@ class ActionsAuvoERechnung
 		}
 		$res = $this->generateXRechnungXml($invoice, $mysoc, $modulePath, true);
 		$first = array_shift($res['msgs']);
-		setEventMessages($first, $res['msgs'], $res['ok'] ? 'mesgs' : 'warnings');
+		setEventMessages($first, $res['msgs'], $res['ok'] ? 'mesgs' : (empty($res['refused']) ? 'warnings' : 'errors'));
 	}
 
 	/**
