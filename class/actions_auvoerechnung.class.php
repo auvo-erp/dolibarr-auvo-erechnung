@@ -560,18 +560,16 @@ class ActionsAuvoERechnung
 	 */
 	protected function writeRefusedBy($file, $invoice)
 	{
-		global $hookmanager;
-
-		if (!is_object($hookmanager)) {
-			return '';
-		}
-		$hookmanager->initHooks(['auvoerechnungfilewrite']);
+		// Own instance: the global one is running afterPDFCreation right now, and its error is never reset
+		require_once DOL_DOCUMENT_ROOT.'/core/class/hookmanager.class.php';
+		$hm = new HookManager($this->db);
+		$hm->initHooks(['auvoerechnungfilewrite']);
 		$parameters = ['file' => $file];
 		$action = '';
-		if ($hookmanager->executeHooks('auvoerechnungBeforeWrite', $parameters, $invoice, $action) >= 0) {
+		if ($hm->executeHooks('auvoerechnungBeforeWrite', $parameters, $invoice, $action) >= 0) {
 			return '';
 		}
-		return $hookmanager->error !== '' ? $hookmanager->error : auvoerechnung_trans('AuvoERechnungXrWriteError', basename($file));
+		return $hm->error !== '' ? $hm->error : auvoerechnung_trans('AuvoERechnungXrWriteError', basename($file));
 	}
 
 	/**
