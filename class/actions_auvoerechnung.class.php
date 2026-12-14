@@ -514,6 +514,10 @@ class ActionsAuvoERechnung
 
 		// Copy {ref}-CHORUS.pdf to the same directory as the main PDF.
 		$chorusPdf = preg_replace('/\.pdf$/i', '', $mainPdf).'-CHORUS.pdf';
+		$refused = $this->writeRefusedBy($chorusPdf, $invoice);
+		if ($refused !== '') {
+			return array('ok' => false, 'msg' => $refused);
+		}
 		if (!@copy($mainPdf, $chorusPdf)) {
 			dol_syslog('AuVo E-Rechnung Chorus: unable to copy PDF to '.$chorusPdf, LOG_ERR);
 			return array('ok' => false, 'msg' => auvoerechnung_trans('AuvoERechnungChorusErr'));
@@ -546,6 +550,31 @@ class ActionsAuvoERechnung
 	}
 
 	/**
+	 * Asks the other modules whether a file may be written or replaced. A module that keeps documents (an archive, for
+	 * example) answers with a value below 0 from the hook auvoerechnungBeforeWrite (context auvoerechnungfilewrite);
+	 * the generated XML and the Chorus PDF are written directly and would bypass the hooks of Dolibarr.
+	 *
+	 * @param string  $file    Full path of the file to be written, replaced or removed
+	 * @param Facture $invoice
+	 * @return string Message of the module that refuses; empty if the file may be written
+	 */
+	protected function writeRefusedBy($file, $invoice)
+	{
+		global $hookmanager;
+
+		if (!is_object($hookmanager)) {
+			return '';
+		}
+		$hookmanager->initHooks(['auvoerechnungfilewrite']);
+		$parameters = ['file' => $file];
+		$action = '';
+		if ($hookmanager->executeHooks('auvoerechnungBeforeWrite', $parameters, $invoice, $action) >= 0) {
+			return '';
+		}
+		return $hookmanager->error !== '' ? $hookmanager->error : auvoerechnung_trans('AuvoERechnungXrWriteError', basename($file));
+	}
+
+	/**
 	 * Writes the invoice's XRechnung (CII XML, KoSIT CIUS) to its documents
 	 * directory as `{ref}/{ref}-XRECHNUNG.xml` (auvoerechnung_xrechnung_path).
 	 * The file appears in the invoice documents and can be submitted to OZG-RE
@@ -573,6 +602,10 @@ class ActionsAuvoERechnung
 		$target = auvoerechnung_xrechnung_path($invoice->ref, (int) ($invoice->entity ?? $conf->entity));
 		if ($target === '') {
 			return ['ok' => false, 'msgs' => [auvoerechnung_trans('AuvoERechnungXrWriteError', $invoice->ref.'-XRECHNUNG.xml')]];
+		}
+		$refused = $this->writeRefusedBy($target, $invoice);
+		if ($refused !== '') {
+			return ['ok' => false, 'msgs' => [$refused]];
 		}
 		dol_mkdir(dirname($target));
 
