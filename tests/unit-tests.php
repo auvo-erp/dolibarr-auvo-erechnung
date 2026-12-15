@@ -2375,6 +2375,24 @@ $inv->thirdparty = $frBuyer;
 $xpf = lfx_xpath(auvoerechnung_build_xml($inv, $bt46Seller, $w));
 lfx_assert_eq('73282932000074', lfx_xp_str($xpf, '//ram:BuyerTradeParty/ram:GlobalID[@schemeID="0009"]'), 'acheteur FR : BT-46 = SIRET');
 lfx_assert_eq(0, $xpf->query('//ram:BuyerTradeParty/ram:ID')->length, 'acheteur FR avec SIRET : pas de code client en plus');
+// Chorus profile: the SIRET goes to BT-47 (no GlobalID), the customer code is still left out (#10 review).
+$xpc = lfx_xpath(auvoerechnung_build_xml($inv, $bt46Seller, $w, ['profile' => 'choruspro']));
+lfx_assert_eq('73282932000074', lfx_xp_str($xpc, '//ram:BuyerTradeParty/ram:SpecifiedLegalOrganization/ram:ID[@schemeID="0009"]'), 'Chorus : SIRET de l\'acheteur en BT-47');
+lfx_assert_eq(0, $xpc->query('//ram:BuyerTradeParty/ram:ID')->length, 'Chorus : pas de code client en BT-46');
+lfx_assert_eq(0, $xpc->query('//ram:BuyerTradeParty/ram:GlobalID')->length, 'Chorus : pas de GlobalID pour l\'acheteur');
+// French buyer, UBL: one BT-46 only, the SIRET (UBL-SR-16).
+$xpfu = lfx_ubl_xpath(auvoerechnung_build_xrechnung($inv, $bt46Seller, $w, [], 'ubl')['xml']);
+lfx_assert_eq(1, $xpfu->query('//cac:AccountingCustomerParty/cac:Party/cac:PartyIdentification')->length, 'UBL acheteur FR : un seul BT-46');
+lfx_assert_eq('73282932000074', lfx_xp_str($xpfu, '//cac:AccountingCustomerParty/cac:Party/cac:PartyIdentification/cbc:ID'), 'UBL acheteur FR : BT-46 = SIRET');
+// French buyer with a SIRET that is not 14 digits: no SIRET is emitted, the customer code is the BT-46.
+$frBroken = clone $frBuyer;
+$frBroken->idprof2 = '7328293200';
+$inv->thirdparty = $frBroken;
+foreach (['pdp' => [], 'choruspro' => ['profile' => 'choruspro']] as $label => $opt) {
+	$xpb = lfx_xpath(auvoerechnung_build_xml($inv, $bt46Seller, $w, $opt));
+	lfx_assert_eq('CU2612-00043', lfx_xp_str($xpb, '//ram:BuyerTradeParty/ram:ID'), $label.' : SIRET invalide, BT-46 = code client');
+	lfx_assert_eq(0, $xpb->query('//ram:BuyerTradeParty/ram:GlobalID')->length, $label.' : SIRET invalide, pas de GlobalID');
+}
 echo "U58 OK\n";
 
 // ---------------------------------------------------------------------------

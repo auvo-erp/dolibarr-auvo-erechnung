@@ -470,9 +470,10 @@ function auvoerechnung_build_party_model($role, $party, $email, $legalIdMode = '
 	$globalId = (!$chorus && !empty($siret14)) ? ['scheme' => '0009', 'id' => $siret14] : null;
 
 	// BT-46: buyer identifier = the customer code in Dolibarr (code_client), without a scheme. The buyer has at
-	// most one identifier (BT-46 0..1, UBL-SR-16 "Buyer identifier shall occur maximum once"), so a SIRET in
-	// GlobalID wins.
-	$buyerId = ($role === 'Buyer' && $globalId === null) ? trim((string) ($party->code_client ?? '')) : '';
+	// most one identifier (BT-46 0..1, UBL-SR-16 "Buyer identifier shall occur maximum once"). A French buyer with a
+	// valid SIRET is identified by it: in GlobalID (BT-46), or in the Chorus profile in BT-47, where Chorus Pro
+	// routes by it. The customer code is then left out in both profiles.
+	$buyerId = ($role === 'Buyer' && $globalId === null && $siret14 === '') ? trim((string) ($party->code_client ?? '')) : '';
 
 	// BT-30/BT-47: SIRET (Chorus), otherwise SIREN, otherwise commercial register
 	// German case; no schemeID is emitted because this registry has no ISO 6523 code.
