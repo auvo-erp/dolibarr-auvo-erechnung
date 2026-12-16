@@ -582,6 +582,8 @@ php tests/run-tests.php   # exit 0 = OK, 1 = Fehlschlag
 ### 5.4.2 (in Arbeit)
 
 - **Kundennummer des Käufers (BT-46):** Der Kunden-Code des Kunden aus Dolibarr (Kundenkarte → Kunden-Code) steht jetzt als Käuferkennung im XML (CII `BuyerTradeParty/ram:ID`, UBL `PartyIdentification`). Bei einem französischen Kunden mit gültiger SIRET bleibt die SIRET die Käuferkennung, auch im Chorus-Pro-Profil. Ist kein Kunden-Code vergeben, fehlt BT-46 wie bisher. Gemeldet in Issue #7.
+- **Schnittstelle für andere Module:** Vor dem Schreiben der XRechnung und der Chorus-PDF fragt das Modul über den Hook `auvoerechnungBeforeWrite` nach; ein Archiv-Modul kann so verhindern, dass eine archivierte Datei überschrieben wird (PR #10, danke an jokr0815).
+- **ZUGFeRD 2.6 / Factur-X 1.10** (veröffentlicht am 08.12.2026, gültig ab 04.01.2027): Das Modul ist verträglich, es ist keine Änderung nötig. Die Neuerungen betreffen vor allem das Profil EXTENDED, das das Modul nicht erzeugt. Die neuen Prüfungen (`currencyID` nur an der Steuersumme, kein `schemeID` an Rechnungs-, Positions- und Artikelnummer, kein leerer `unitCode`, Lieferblock vorhanden, höchstens eine vorherige Rechnung) erfüllt das erzeugte XML; geprüft an allen XML-Dateien der Unit-Tests.
 
 ### 5.4.1 — Kontoinhaber im XML (November 2026)
 
