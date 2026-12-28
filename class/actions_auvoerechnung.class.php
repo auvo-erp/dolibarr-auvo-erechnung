@@ -607,7 +607,10 @@ class ActionsAuvoERechnung
 		}
 		dol_mkdir(dirname($target));
 
-		$problems = auvoerechnung_check_xrechnung($invoice, $mysoc);
+		// Same scope check as the ZUGFeRD PDF (foreign currency, local taxes, no date):
+		// every caller (invoice menu, mail form, OZG-RE upload, PDF build) refuses alike (issue #11).
+		$unsupported = auvoerechnung_check_supported($invoice);
+		$problems = ($unsupported !== null) ? [$unsupported] : auvoerechnung_check_xrechnung($invoice, $mysoc);
 		$attachWarnings = [];
 		if (empty($problems)) {
 			$xw = [];

@@ -74,7 +74,7 @@ brutto in BT-113. Negative Zeilen aus Gutschriften oder Überzahlungen bleiben
 Nachlässe. Im Standardweg weichen Steuerbasis und Steuer im XML deshalb von der
 PDF ab (volles Entgelt statt Restbetrag); der zu zahlende Betrag ist gleich.
 
-Bei Verkäufern in Deutschland steht zusätzlich eine Aufstellung der Teilentgelte
+Bei Verkäufern außerhalb Frankreichs steht zusätzlich eine Aufstellung der Teilentgelte
 (Anzahlungsrechnung, Datum, Entgelt, Steuersatz, Steuer, brutto) im Freitext
 BT-22. Das entspricht Rn. 3 des BMF-Schreibens vom 15.10.2026 und wird bis zum
 30.06.2030 nicht beanstandet. Nur Anzahlungsrechnungen werden aufgeführt,

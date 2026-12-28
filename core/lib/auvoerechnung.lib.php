@@ -1206,21 +1206,30 @@ function auvoerechnung_resolve_tax_category($line, $invoice, $thirdparty, $mysoc
 	}
 
 	// Seller's "domestic" country: used to distinguish intra-community operations
-	// (an EU buyer in another country) and choose the exemption-reason language
-	// (French or German law). Overseas territories remain mapped to FR, matching
-	// the module's historical behavior.
+	// (an EU buyer in another country) and choose the exemption reason. German
+	// sellers get German law, French sellers French law (overseas territories
+	// remain mapped to FR, matching the module's historical behavior). Every other
+	// seller (e.g. Austria, issue #11) gets German texts that cite only the EU VAT
+	// directive, so no national law of another country appears in BT-120.
 	$sellerCountry = auvoerechnung_seller_is_fr($mysoc) ? 'FR' : strtoupper($mysoc->country_code);
 	$sellerIsDE    = ($sellerCountry === 'DE');
+	$sellerIsFR    = ($sellerCountry === 'FR');
 	$isService     = ((int) ($line->product_type ?? 0) === 1);
+	$reasonFor = function ($de, $fr, $eu) use ($sellerIsDE, $sellerIsFR) {
+		return $sellerIsDE ? $de : ($sellerIsFR ? $fr : $eu);
+	};
 
 	if (isset($mysoc->tva_assuj) && (int) $mysoc->tva_assuj === 0) {
 		// Exemption regime: the reason depends on the seller's country.
-		// VATEX-FR-FRANCHISE is specific to French law. For Germany (§ 19 UStG), no
-		// CEF list code applies, so free text is sufficient for BR-E-10.
-		if ($sellerIsDE) {
-			return ['code' => 'E', 'exemption' => 'Kein Ausweis von Umsatzsteuer, da Kleinunternehmer gemäß § 19 UStG', 'vatex' => null];
+		// VATEX-FR-FRANCHISE is specific to French law. For Germany (§ 19 UStG) and
+		// other countries, no CEF list code applies, so free text is sufficient for BR-E-10.
+		if ($sellerIsFR) {
+			return ['code' => 'E', 'exemption' => 'TVA non applicable, art. 293 B du CGI', 'vatex' => 'VATEX-FR-FRANCHISE'];
 		}
-		return ['code' => 'E', 'exemption' => 'TVA non applicable, art. 293 B du CGI', 'vatex' => 'VATEX-FR-FRANCHISE'];
+		$reason = $sellerIsDE
+			? 'Kein Ausweis von Umsatzsteuer, da Kleinunternehmer gemäß § 19 UStG'
+			: 'Kein Ausweis von Umsatzsteuer, Steuerbefreiung für Kleinunternehmen (Art. 284 MwStSystRL)';
+		return ['code' => 'E', 'exemption' => $reason, 'vatex' => null];
 	}
 
 	// For 0% VAT, determine the category from the context.
@@ -1229,33 +1238,34 @@ function auvoerechnung_resolve_tax_category($line, $invoice, $thirdparty, $mysoc
 
 	// Export outside the EU: G.
 	if (!in_array($buyerCountry, AUVOERECHNUNG_EU_COUNTRIES, true)) {
-		if ($sellerIsDE) {
-			$reason = $isService
-				? 'Nicht im Inland steuerbare Leistung (§ 3a Abs. 2 UStG)'
-				: 'Steuerfreie Ausfuhrlieferung (§ 4 Nr. 1a i. V. m. § 6 UStG)';
-			return ['code' => 'G', 'exemption' => $reason, 'vatex' => 'VATEX-EU-G'];
-		}
-		return ['code' => 'G', 'exemption' => 'Export hors Union européenne (art. 262 I du CGI)', 'vatex' => 'VATEX-EU-G'];
+		$reason = $isService
+			? $reasonFor('Nicht im Inland steuerbare Leistung (§ 3a Abs. 2 UStG)', 'Export hors Union européenne (art. 262 I du CGI)', 'Nicht im Inland steuerbare Leistung (Art. 44 MwStSystRL)')
+			: $reasonFor('Steuerfreie Ausfuhrlieferung (§ 4 Nr. 1a i. V. m. § 6 UStG)', 'Export hors Union européenne (art. 262 I du CGI)', 'Steuerfreie Ausfuhrlieferung (Art. 146 MwStSystRL)');
+		return ['code' => 'G', 'exemption' => $reason, 'vatex' => 'VATEX-EU-G'];
 	}
 
 	// EU buyer outside the seller's country with a VAT ID: K (goods) or AE (services, Art. 196).
 	if ($buyerCountry !== $sellerCountry && !empty($buyerVat)) {
 		if ($isService) {
-			$reason = $sellerIsDE
-				? 'Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, Art. 196 MwStSystRL)'
-				: 'Autoliquidation — TVA due par le preneur (art. 196, directive 2006/112/CE)';
+			$reason = $reasonFor(
+				'Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, Art. 196 MwStSystRL)',
+				'Autoliquidation — TVA due par le preneur (art. 196, directive 2006/112/CE)',
+				'Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, Art. 196 MwStSystRL)'
+			);
 			return ['code' => 'AE', 'exemption' => $reason, 'vatex' => 'VATEX-EU-AE'];
 		}
-		$reason = $sellerIsDE
-			? 'Steuerfreie innergemeinschaftliche Lieferung (§ 4 Nr. 1b i. V. m. § 6a UStG)'
-			: 'Livraison intracommunautaire exonérée — TVA due par le preneur (art. 138, directive 2006/112/CE)';
+		$reason = $reasonFor(
+			'Steuerfreie innergemeinschaftliche Lieferung (§ 4 Nr. 1b i. V. m. § 6a UStG)',
+			'Livraison intracommunautaire exonérée — TVA due par le preneur (art. 138, directive 2006/112/CE)',
+			'Steuerfreie innergemeinschaftliche Lieferung (Art. 138 MwStSystRL)'
+		);
 		return ['code' => 'K', 'exemption' => $reason, 'vatex' => 'VATEX-EU-IC'];
 	}
 
 	// Seller's country or EU buyer without a VAT ID at 0%: default to exempt.
 	// Do not emit a VATEX code because the legal basis cannot be inferred (Art. 296ter,
 	// Art. 261-4 training, § 4 UStG, etc.); provide an explicit reason in the description.
-	return ['code' => 'E', 'exemption' => $sellerIsDE ? 'Umsatzsteuerfrei' : 'Exonéré de TVA', 'vatex' => null];
+	return ['code' => 'E', 'exemption' => $reasonFor('Umsatzsteuerfrei', 'Exonéré de TVA', 'Umsatzsteuerfrei'), 'vatex' => null];
 }
 
 /**

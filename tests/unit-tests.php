@@ -1111,6 +1111,27 @@ lfx_assert_eq('Umsatzsteuerfrei', $r['exemption'], 'DE → DE à taux 0 : motif 
 $r = auvoerechnung_resolve_tax_category($goods, $inv, $buyerDE, $frSeller);
 lfx_assert_eq('K', $r['code'], 'FR → DE, biens : catégorie K');
 lfx_assert(strpos($r['exemption'], 'Livraison intracommunautaire') !== false, 'FR → DE : motif français conservé');
+// Seller outside DE and FR (issue #11): German texts citing only the EU VAT directive.
+$atSeller = lfx_make_party(['name' => 'MUSTER GMBH WIEN', 'country_code' => 'AT', 'tva_intra' => 'ATU99999999', 'tva_assuj' => 1]);
+$r = auvoerechnung_resolve_tax_category($service, $inv, $buyerDE, $atSeller);
+lfx_assert_eq('AE', $r['code'], 'AT → DE, services : catégorie AE');
+lfx_assert_eq('VATEX-EU-AE', $r['vatex'], 'AT → DE, services : VATEX-EU-AE');
+lfx_assert(strpos($r['exemption'], 'Art. 196 MwStSystRL') !== false && strpos($r['exemption'], 'TVA') === false, 'AT → DE, services : motif UE en allemand, pas français');
+$r = auvoerechnung_resolve_tax_category($goods, $inv, $buyerDE, $atSeller);
+lfx_assert_eq('K', $r['code'], 'AT → DE, biens : catégorie K');
+lfx_assert(strpos($r['exemption'], 'Art. 138 MwStSystRL') !== false && strpos($r['exemption'], 'UStG') === false, 'AT → DE, biens : Art. 138, sans paragraphe national');
+$r = auvoerechnung_resolve_tax_category($goods, $inv, $buyerCH, $atSeller);
+lfx_assert(strpos($r['exemption'], 'Art. 146 MwStSystRL') !== false, 'AT → CH, biens : Art. 146');
+$r = auvoerechnung_resolve_tax_category($service, $inv, $buyerCH, $atSeller);
+lfx_assert(strpos($r['exemption'], 'Art. 44 MwStSystRL') !== false, 'AT → CH, services : Art. 44');
+$buyerAT2 = lfx_make_party(['name' => 'KUNDIN OG', 'country_code' => 'AT', 'tva_intra' => 'ATU11111111']);
+$r = auvoerechnung_resolve_tax_category($goods, $inv, $buyerAT2, $atSeller);
+lfx_assert_eq('E', $r['code'], 'AT → AT à taux 0 : catégorie E');
+lfx_assert_eq('Umsatzsteuerfrei', $r['exemption'], 'AT → AT à taux 0 : motif allemand neutre');
+$atSmall = lfx_make_party(['name' => 'KLEIN KG', 'country_code' => 'AT', 'tva_intra' => '', 'tva_assuj' => 0]);
+$r = auvoerechnung_resolve_tax_category($goods, $inv, $buyerAT2, $atSmall);
+lfx_assert_eq('E', $r['code'], 'AT petite entreprise : catégorie E');
+lfx_assert($r['vatex'] === null && strpos($r['exemption'], 'Art. 284 MwStSystRL') !== false, 'AT petite entreprise : pas de VATEX-FR-FRANCHISE, Art. 284');
 echo "U36 OK\n";
 
 // ---------------------------------------------------------------------------
