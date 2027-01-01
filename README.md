@@ -21,13 +21,13 @@ Ein Fork von [LemonFacturX](https://hellolemon.fr) (Lemon, Webagentur aus Clermo
 
 > AuVo E-Rechnung ist ein unabhängiges Modul für Dolibarr. Es ist kein offizielles Produkt des Forums elektronische Rechnung Deutschland (FeRD), der Dolibarr Foundation oder von Lemon und wird von diesen nicht unterstützt. ZUGFeRD, Factur-X, XRechnung und Dolibarr sind Namen bzw. Marken ihrer jeweiligen Inhaber.
 
-## Unterstützte Standards (Stand Oktober 2026)
+## Unterstützte Standards (Stand Januar 2027)
 
 Das Modul arbeitet mit den **aktuellen Fassungen** der deutschen und französischen E-Rechnungsstandards:
 
 | Standard | Version im Modul | Stand |
 |---|---|---|
-| **ZUGFeRD / Factur-X**, Profil EN16931 (COMFORT) | **ZUGFeRD 2.5.2 / Factur-X 1.09.2** (XML-Schemata aus `atgp/factur-x` 3.5.1) | neueste Version, veröffentlicht am 04.08.2026, gültig ab 01.09.2026 |
+| **ZUGFeRD / Factur-X**, Profil EN16931 (COMFORT) | **ZUGFeRD 2.5.2 / Factur-X 1.09.2** (XML-Schemata aus `atgp/factur-x` 3.5.1) | verträglich mit **ZUGFeRD 2.6 / Factur-X 1.10** (veröffentlicht am 08.12.2026, gültig ab 04.01.2027): Die Neuerungen betreffen vor allem das Profil EXTENDED, die neuen Prüfungen erfüllt das erzeugte XML. Die Schemata von 1.10 kommen, sobald `atgp/factur-x` sie liefert |
 | **XRechnung** (CIUS der KoSIT), Syntax CII oder UBL 2.1 | **XRechnung 3.0.2**, Bundle vom 31.08.2026 | aktuell gültige Version, gilt laut KoSIT mindestens bis 31.07.2027; XRechnung 4.0 liegt bisher nur als Vorversion vor (endgültig voraussichtlich Frühjahr 2027) |
 | **EN 16931** (europäische Norm), Prüfregeln | CEN-Schematron 1.3.16 | Teil der offiziellen KoSIT-Validator-Konfiguration vom 31.08.2026 |
 
@@ -275,7 +275,7 @@ Details und noch fehlende Teile: [docs/LIMITATIONS.md](docs/LIMITATIONS.md#xrech
 | BG-24 Supporting documents | nur XRechnung, auf Wunsch: PDF der Rechnung und hochgeladene Dokumente der Rechnung (base64, TypeCode 916) |
 | BG-21 Document allowances | Dolibarr-Positionen mit negativem Betrag (feste Rabatte), außer eingefügten Anzahlungen |
 | BT-113 TotalPrepaidAmount | verrechnete Anzahlungen, brutto: als Rechnungszeile eingefügt (Standard in Dolibarr) oder als Zahlung (`getSumDepositsUsed()`) |
-| BT-120 Exemption reason | Text je nach Land des Verkäufers (Deutschland: § 19 UStG, § 4 Nr. 1a/1b UStG, Reverse Charge …; Frankreich: CGI) |
+| BT-120 Exemption reason | Text je nach Land des Verkäufers (Deutschland: § 19 UStG, § 4 Nr. 1a/1b UStG, Reverse Charge …; Frankreich: CGI; andere Länder, z. B. Österreich: deutscher Text mit Verweis auf die MwSt-Systemrichtlinie, Art. 44/138/146/196/284) |
 | BT-121 VATEX | VATEX-FR-FRANCHISE / VATEX-EU-IC / VATEX-EU-AE / VATEX-EU-G |
 | BT-129 unitCode | Von `$line->fk_unit` auf UN/ECE Rec 20 abgebildet |
 | BT-146 Unit price | Einzelpreis nach Positionsrabatt (`subprice`), wenn Menge × Preis die Zeilensumme ergibt, sonst `total_ht/qty`; bis zu 4 Dezimalstellen |
@@ -313,6 +313,7 @@ Eine Schlussrechnung, die eine Anzahlung verrechnet, schreibt `TotalPrepaidAmoun
 | **G** | VATEX-EU-G | Käufer außerhalb EU + USt 0 |
 | **E** | — | Verkäufer in Deutschland, Kleinunternehmer (§ 19 UStG) — Steuernummer als BT-32 (`FC`), zusätzlich als BT-29, wenn weder Lieferantennummer noch Handelsregisternummer vorhanden sind |
 | **E** | VATEX-FR-FRANCHISE | Verkäufer in Frankreich, Kleinunternehmerregelung (293 B CGI) — SIREN als Steuerkennung `FC` veröffentlicht |
+| **E** | — | Verkäufer in einem anderen Land, Kleinunternehmer — Grund „Steuerbefreiung für Kleinunternehmen (Art. 284 MwStSystRL)“ |
 | **E** | — | USt 0 standardmäßig (Befreiung ohne bestimmbare Rechtsgrundlage, generischer Grund) |
 
 Befreite Kategorien erzeugen systematisch einen lesbaren `ExemptionReason` und, wenn die Rechtsgrundlage bestimmbar ist, einen VATEX-Code `ExemptionReasonCode`.
@@ -323,6 +324,7 @@ Befreite Kategorien erzeugen systematisch einen lesbaren `ExemptionReason` und, 
 
 - **Feste Rabatte** (Dolibarr-Positionen mit negativem Betrag): in Dokument-Rabatte **BG-21** umgewandelt (`SpecifiedTradeAllowanceCharge` + BT-107) — eine Position mit negativem Preis würde BR-27 verletzen. Prozentuale Rabatte bleiben in den Nettopreisen verrechnet (konform).
 - **Rundungen**: die USt-Aufschlüsselung wird nach (Kategorie, Satz) berechnet und dann mit den Rechnungssummen **abgeglichen** (eine eventuelle Rundungsdifferenz wird der Hauptkategorie zugeschlagen); alle BG-22-Summen werden von unten nach oben neu berechnet, um die Regeln BR-CO-10/11/13/14/15/16/17 zu gewährleisten, auch bei Rechnungen mit vielen Positionen.
+- **Bruttopreise**: Dolibarr rundet die Umsatzsteuer je Position, sie kann daher um Cents von Bemessungsgrundlage × Steuersatz abweichen. Das Modul behält die Steuer aus Dolibarr, solange sie je Steuergruppe um höchstens 1 Cent pro Position abweicht (höchstens 0,99; BR-CO-17 erlaubt 1,00). So stimmen XML, PDF und Zahlbetrag überein. Erst eine größere Abweichung wird aus der Bemessungsgrundlage neu berechnet und gemeldet.
 
 ### Mapping UN/ECE-Einheiten
 
@@ -424,12 +426,12 @@ Im **Strikt-Modus** (`AUVOERECHNUNG_STRICT_MODE=1`) liefert dieselbe Situation e
 
 Das BMF-Schreiben vom 15.10.2026 ergänzt die Schreiben vom 15.10.2024 und 15.10.2025 und bringt vor allem Erleichterungen. Für das Modul sind diese Punkte relevant:
 
-- **Endrechnung mit Anzahlungen (Rn. 3/4):** Bis 30.06.2030 genügt es, die Teilentgelte als Summe in BT-113 abzusetzen und die Details in BT-22 oder in einem eingebetteten Anhang anzugeben. Das Modul trägt sie bei deutschen Verkäufern in BT-22 ein.
+- **Endrechnung mit Anzahlungen (Rn. 3/4):** Bis 30.06.2030 genügt es, die Teilentgelte als Summe in BT-113 abzusetzen und die Details in BT-22 oder in einem eingebetteten Anhang anzugeben. Das Modul trägt sie bei Verkäufern außerhalb Frankreichs in BT-22 ein.
 - **Bruttopreisrechnungen (Rn. 19):** Bis 31.12.2027 genügen im strukturierten Teil die Summen je Steuersatz, wenn die Einzelpositionen in einem eingebetteten, lesbaren Anhang stehen (Anlagen siehe XRechnung, BG-24).
 - **Berichtigung (Rn. 20/21):** Eine Berichtigung muss als E-Rechnung erfolgen. Welcher Rechnungstyp für welchen Vorgang gilt, ist offen, jeder taugliche Typ ist zulässig. Das Modul gibt Ersatzrechnungen als 384 und Gutschriften als 381 aus.
 - **Rabatt-, Bonus- und Skontovereinbarungen (Rn. 15/16):** Ein allgemeiner Hinweis in der Rechnung genügt.
 - **Formatfehler und Geschäftsregelfehler (Rn. 22/23):** Umsatzsteuerlich ist eine Datei mit Geschäftsregelfehler (ohne Formatfehler) weiterhin eine E-Rechnung, sofern die Pflichtangaben nach §§ 14, 14a UStG richtig und vollständig sind. Das spricht für den Standardmodus „best-effort“; technisch bleibt die Datei dann nicht EN-16931-konform.
-- **Übergang:** Bis 31.12.2026 ausgestellte E-Rechnungen werden auch dann nicht beanstandet, wenn sie die zusätzlichen Vorgaben dieses Schreibens nicht erfüllen.
+- **Übergang:** Bis 31.12.2026 ausgestellte E-Rechnungen werden auch dann nicht beanstandet, wenn sie die zusätzlichen Vorgaben dieses Schreibens nicht erfüllen. Für Rechnungen ab 01.01.2027 gelten die Vorgaben.
 
 Das Modul ersetzt keine steuerliche Beratung. Ob eine Rechnung die Pflichtangaben erfüllt, hängt von den Daten in Dolibarr ab.
 
@@ -469,7 +471,7 @@ Zur Erinnerung: „blockierende Verstöße" unterbrechen die Erzeugung nur im St
 
 ### Verkäufer außerhalb Frankreichs (ZUGFeRD)
 
-Factur-X und ZUGFeRD 2.x sind **dieselbe** deutsch-französische Spezifikation: das vom Modul erzeugte CII-XML (Profil EN16931, eingebettet unter dem Namen `factur-x.xml`, den ZUGFeRD seit 2.1 vorschreibt) ist direkt als ZUGFeRD-Rechnung nutzbar. Die eingebetteten Schemata sind die von Factur-X 1.09.2 (ZUGFeRD 2.5.2).
+Factur-X und ZUGFeRD 2.x sind **dieselbe** deutsch-französische Spezifikation: das vom Modul erzeugte CII-XML (Profil EN16931, eingebettet unter dem Namen `factur-x.xml`, den ZUGFeRD seit 2.1 vorschreibt) ist direkt als ZUGFeRD-Rechnung nutzbar. Die eingebetteten Schemata sind die von Factur-X 1.09.2 (ZUGFeRD 2.5.2); das XML ist verträglich mit ZUGFeRD 2.6 / Factur-X 1.10.
 
 Trägt die Firma (`$mysoc`, Firmendaten) ein anderes Land als Frankreich (gleichgestellte Überseegebiete ausgenommen, BR-FR-MAP-14), injiziert der Generator keine Elemente des französischen Rechts mehr:
 
