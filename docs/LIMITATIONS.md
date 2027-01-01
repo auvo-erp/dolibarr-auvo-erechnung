@@ -141,6 +141,28 @@ die Skonto-Zeilen in Gutschriften. Die Tage zählen ab Rechnungsdatum.
 ### Sicherheitseinbehalt
 **Verhalten: nicht abgebildet.**
 
+### Käuferanschrift vom Rechnungskontakt (BG-8)
+**Teilweise.** Die Anschrift des Rechnungskontakts kommt nur ins XML, wenn
+Straße, PLZ und Ort gefüllt sind, sonst gilt die Kundenanschrift. Das XML
+richtet sich nach den Rechnungsdaten, nicht nach der verwendeten Vorlage. Die
+PDF kann deshalb abweichen, auch bei eigenen PDF-Vorlagen. In den ersten beiden Fällen zeigt das Modul beim
+Erzeugen der PDF einen Hinweis:
+- **Unvollständige Anschrift am Kontakt:** Ist die Straße gefüllt, drucken die
+  PDF-Vorlagen von Dolibarr die unvollständige Anschrift; im XML steht die
+  Kundenanschrift. Bei mehreren Rechnungskontakten nennt der Hinweis dazu diese
+  Regel.
+- **Kontakt einer anderen Firma:** Dolibarr druckt standardmäßig den Namen
+  dieser Firma, im XML bleibt der Name des Kunden (BT-44). Ohne Straße am
+  Kontakt druckt Dolibarr auch die Anschrift der anderen Firma.
+- **ODT-Vorlagen (ohne Hinweis):** `{company_address}`, `{company_zip}` und
+  `{company_town}` zeigen die Anschrift des Kunden, auch wenn im XML die des
+  Rechnungskontakts steht. Gehört der Kontakt zu einer anderen Firma, zeigen
+  sie standardmäßig deren Anschrift. Empfehlung für Rechnungen mit vollständigem
+  Rechnungskontakt: `{contact_address}`, `{contact_zip}` und `{contact_town}`.
+  Diese Platzhalter geben die Kontaktdaten unverändert aus: Ist die Anschrift
+  des Kontakts unvollständig, zeigt die PDF sie unvollständig, im XML steht die
+  Kundenanschrift. Ohne Rechnungskontakt füllt Dolibarr sie nicht.
+
 ## Übermittlung
 
 ### XRechnung

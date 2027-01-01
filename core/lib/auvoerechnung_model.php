@@ -156,6 +156,9 @@ function auvoerechnung_build_model($invoice, $mysoc, &$buildWarnings = [], $opti
 	$buyerExtra = ($isXRechnung && $leitwegId !== '') ? ['endpoint' => ['0204', $leitwegId]] : [];
 	$seller = auvoerechnung_build_party_model('Seller', $mysoc, $mysoc->email ?? '', $legalIdMode, $sellerExtra);
 	$buyerModel = auvoerechnung_build_party_model('Buyer', $buyer, auvoerechnung_get_buyer_email($buyer, $invoice->db), $legalIdMode, $buyerExtra);
+	// BG-8: postal address only. $buyer stays unchanged: its country decides on VAT
+	// categories, identifiers and the delivery country.
+	$buyerModel['address'] = auvoerechnung_get_buyer_address($invoice, auvoerechnung_get_billing_contact($invoice));
 
 	// BT-13: legal commitment number (Chorus), otherwise the buyer's order number
 	// from the linked order (its customer reference).
@@ -527,12 +530,7 @@ function auvoerechnung_build_party_model($role, $party, $email, $legalIdMode = '
 		'global_id' => $globalId,                               // BT-29 / BT-46 with scheme
 		'legal_id'  => $legalId,                                // BT-30 / BT-47
 		'contact'   => $contact,                                // BG-6 / BG-9
-		'address'   => [                                        // BG-5 / BG-8
-			'postcode' => (string) ($party->zip ?? ''),
-			'line1'    => (string) ($party->address ?? ''),
-			'city'     => (string) ($party->town ?? ''),
-			'country'  => $country,
-		],
+		'address'   => auvoerechnung_party_address($party),     // BG-5 / BG-8
 		'endpoint'  => $endpoint,                               // BT-34 / BT-49
 		'vat_id'    => (string) $vat,                           // BT-31 / BT-48
 		'tax_id'    => (string) $taxId,                         // BT-32

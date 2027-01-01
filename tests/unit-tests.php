@@ -2513,6 +2513,138 @@ foreach (['pdp' => [], 'choruspro' => ['profile' => 'choruspro']] as $label => $
 echo "U58 OK\n";
 
 // ---------------------------------------------------------------------------
+$currentTest = 'U59 Käuferanschrift vom Rechnungskontakt (BG-8, #12)';
+/** Invoice with billing contacts; getIdContact() keeps the given order, as the PDF sees it. */
+class LfxBillingInvoice extends LfxFakeInvoice
+{
+	public $billingIds = [];
+
+	public function getIdContact($source, $code, $status = 0)
+	{
+		return ($source === 'external' && $code === 'BILLING') ? $this->billingIds : [];
+	}
+}
+lfx_reset([
+	'AUVOERECHNUNG_CONTACT_NAME' => 'Erika Mustermann',
+	'AUVOERECHNUNG_CONTACT_PHONE' => '+49 6772 123456',
+	'AUVOERECHNUNG_PAYMENT_MEANS' => '58',
+], ['iban' => 'DE02120300000000202051', 'bic' => 'BYLADEM1001']);
+$GLOBALS['lfx_test_contacts'] = [
+	1 => ['lastname' => 'Voll', 'socid' => 100, 'address' => 'Rechnungsweg 7', 'zip' => '50667', 'town' => 'Köln', 'country_code' => 'DE'],
+	2 => ['lastname' => 'Leer', 'socid' => 100],
+	3 => ['lastname' => 'Teil', 'socid' => 100, 'address' => 'Nur Straße 1', 'town' => 'Bonn', 'country_code' => 'AT'],
+	4 => ['lastname' => 'Ohne Land', 'socid' => 100, 'address' => 'Landlos 4', 'zip' => '80331', 'town' => 'München'],
+	5 => ['lastname' => 'Wien', 'socid' => 100, 'address' => 'Ring 5', 'zip' => '1010', 'town' => 'Wien', 'country_code' => 'AT'],
+	6 => ['lastname' => 'Fremd', 'socid' => 200, 'address' => 'Fremdweg 6', 'zip' => '20095', 'town' => 'Hamburg', 'country_code' => 'DE'],
+	9 => ['lastname' => 'Ohne Ort', 'socid' => 100, 'address' => 'Ortlos 9', 'zip' => '50667'],
+	7 => ['lastname' => 'Leerzeichen', 'socid' => 100, 'address' => ' ', 'zip' => '50667', 'town' => 'Köln'],
+];
+$bg8Seller = lfx_make_party(['id' => 1, 'name' => 'Muster GmbH', 'country_code' => 'DE', 'zip' => '56357', 'town' => 'Miehlen', 'address' => 'Weg 2',
+	'email' => 'info@muster.example', 'tva_intra' => 'DE123456789', 'idprof1' => '', 'idprof2' => '']);
+$bg8Buyer = lfx_make_party(['name' => 'Stadt Beispiel', 'country_code' => 'DE', 'zip' => '10115', 'town' => 'Berlin', 'address' => 'Musterstraße 5',
+	'email' => 'rechnung@beispiel.example', 'tva_intra' => '', 'idprof1' => '', 'idprof2' => '', 'array_options' => ['options_lfxleitwegid' => '991-33333TEST-33']]);
+$inv = new LfxBillingInvoice();
+$inv->id = 12;
+$inv->ref = 'RE2026-0012';
+$inv->ref_client = 'BE-12';
+$inv->thirdparty = $bg8Buyer;
+$inv->lines = [lfx_make_line(100.00, 19.0, 19.00, 1.0, 'Beratung', 1)];
+$inv->total_ht = 100.00;
+$inv->total_tva = 19.00;
+$inv->total_ttc = 119.00;
+$customerAddr = ['Musterstraße 5', '10115', 'Berlin', 'DE'];
+$bg8Cases = [
+	'ohne Kontakt'              => [[], $customerAddr],
+	'vollständig'               => [[1], ['Rechnungsweg 7', '50667', 'Köln', 'DE']],
+	'ohne Anschrift'            => [[2], $customerAddr],
+	'teilweise'                 => [[3], $customerAddr],
+	'Ort fehlt'                 => [[9], $customerAddr],
+	'nur Leerzeichen'           => [[7], $customerAddr],
+	'Land fehlt'                => [[4], ['Landlos 4', '80331', 'München', 'DE']],
+	'Kontakt in AT'             => [[5], ['Ring 5', '1010', 'Wien', 'AT']],
+	'andere Firma'              => [[6], ['Fremdweg 6', '20095', 'Hamburg', 'DE']],
+	'mehrere'                   => [[1, 5], ['Rechnungsweg 7', '50667', 'Köln', 'DE']],
+	'mehrere, erster ohne Adr.' => [[2, 1], $customerAddr],
+	'mehrere, erster teilweise' => [[3, 1], $customerAddr],
+	'Kontakt nicht ladbar'      => [[99], $customerAddr],
+];
+$buyerBefore = serialize($bg8Buyer);
+foreach ($bg8Cases as $label => [$ids, $expected]) {
+	$inv->billingIds = $ids;
+	foreach (['zugferd' => [], 'xrechnung' => ['profile' => 'xrechnung'], 'choruspro' => ['profile' => 'choruspro']] as $profile => $opt) {
+		$w = [];
+		$xml = auvoerechnung_build_xml($inv, $bg8Seller, $w, $opt);
+		lfx_std_validate($xml, $xsdPath);
+		$xp = lfx_xpath($xml);
+		$base = '//ram:BuyerTradeParty/ram:PostalTradeAddress/ram:';
+		lfx_assert_eq(implode('|', $expected), implode('|', [lfx_xp_str($xp, $base.'LineOne'), lfx_xp_str($xp, $base.'PostcodeCode'), lfx_xp_str($xp, $base.'CityName'), lfx_xp_str($xp, $base.'CountryID')]), "$label, $profile : BG-8");
+		lfx_assert_eq('Stadt Beispiel', lfx_xp_str($xp, '//ram:BuyerTradeParty/ram:Name'), "$label, $profile : BT-44 vom Kunden");
+		lfx_assert_eq('991-33333TEST-33', lfx_xp_str($xp, '//ram:BuyerReference'), "$label, $profile : Leitweg-ID unverändert");
+		lfx_assert_eq('S', lfx_xp_str($xp, '//ram:ApplicableHeaderTradeSettlement/ram:ApplicableTradeTax/ram:CategoryCode'), "$label, $profile : Steuerkategorie unverändert");
+	}
+	$xpu = lfx_ubl_check(auvoerechnung_build_xrechnung($inv, $bg8Seller, $w, [], 'ubl'), 'bg8-'.preg_replace('/[^a-z0-9]+/i', '-', $label));
+	$base = '//cac:AccountingCustomerParty/cac:Party/cac:PostalAddress/';
+	lfx_assert_eq(implode('|', $expected), implode('|', [lfx_xp_str($xpu, $base.'cbc:StreetName'), lfx_xp_str($xpu, $base.'cbc:PostalZone'), lfx_xp_str($xpu, $base.'cbc:CityName'), lfx_xp_str($xpu, $base.'cac:Country/cbc:IdentificationCode')]), "$label, UBL : BG-8");
+	$GLOBALS['lfx_test_contact_fetches'] = 0;
+	$warn = auvoerechnung_check_mandatory($inv, $bg8Seller);
+	lfx_assert_eq($ids === [] ? 0 : 1, $GLOBALS['lfx_test_contact_fetches'], "$label : Kontakt nur einmal geladen");
+	lfx_assert_eq(count($ids) > 1, lfx_contains($warn, 'AuvoERechnungWarnBillingContacts'), "$label : Hinweis mehrere Kontakte");
+	lfx_assert_eq(in_array($ids, [[3], [9]], true), lfx_contains($warn, 'AuvoERechnungWarnBillingContactIncomplete'), "$label : Hinweis unvollständige Anschrift");
+	lfx_assert_eq($ids === [6], lfx_contains($warn, 'AuvoERechnungWarnBillingContactOtherCompany'), "$label : Hinweis andere Firma");
+}
+lfx_assert_eq($buyerBefore, serialize($bg8Buyer), 'Kundenobjekt bleibt unverändert');
+
+// Intra-community supply (K): the contact's country must not change VAT category or BT-80.
+$frK = lfx_make_party(['name' => 'Client SARL', 'country_code' => 'FR', 'tva_intra' => 'FR44732829320', 'idprof1' => '732829320', 'idprof2' => '73282932000074']);
+$inv->thirdparty = $frK;
+$inv->billingIds = [1];
+$inv->lines = [lfx_make_line(100.00, 0.0, 0.00, 1.0, 'Ware', 0)];
+$inv->total_tva = 0.00;
+$inv->total_ttc = 100.00;
+$xml = auvoerechnung_build_xml($inv, $bg8Seller, $w);
+lfx_std_validate($xml, $xsdPath);
+$xp = lfx_xpath($xml);
+lfx_assert_eq('DE', lfx_xp_str($xp, '//ram:BuyerTradeParty/ram:PostalTradeAddress/ram:CountryID'), 'K : BT-55 vom Kontakt');
+lfx_assert_eq('K', lfx_xp_str($xp, '//ram:ApplicableHeaderTradeSettlement/ram:ApplicableTradeTax/ram:CategoryCode'), 'K : Kategorie nach Land des Kunden');
+lfx_assert_eq('FR', lfx_xp_str($xp, '//ram:ShipToTradeParty/ram:PostalTradeAddress/ram:CountryID'), 'K : BT-80 = Land des Kunden');
+
+// Customer without an address: the pre-checks look at the address that is written.
+$noAddr = clone $bg8Buyer;
+$noAddr->address = $noAddr->zip = $noAddr->town = '';
+$inv->thirdparty = $noAddr;
+foreach ([[[1], false], [[3], true], [[], true]] as [$ids, $missing]) {
+	$inv->billingIds = $ids;
+	$label = 'Kunde ohne Anschrift, Kontakte '.json_encode($ids);
+	lfx_assert_eq($missing, lfx_contains(auvoerechnung_check_xrechnung($inv, $bg8Seller), 'AuvoERechnungXrMissingBuyerZipTown'), $label.' : XRechnung-Vorprüfung');
+	$warn = auvoerechnung_check_mandatory($inv, $bg8Seller);
+	foreach (['Address', 'Zip', 'Town'] as $k) {
+		lfx_assert_eq($missing, lfx_contains($warn, 'AuvoERechnungWarnBuyer'.$k), $label.' : Hinweis '.$k);
+	}
+}
+
+// The contact name in the hints has no line breaks (log) and no markup (API).
+$GLOBALS['lfx_test_contacts'][8] = ['lastname' => "Zeile1\r\nZeile2 <span onclick=\"x\">Z</span>", 'socid' => 200];
+$inv->billingIds = [8];
+$warn = implode('|', auvoerechnung_check_mandatory($inv, $bg8Seller));
+lfx_assert(strpos($warn, 'Zeile1 Zeile2 Z') !== false, 'Kontaktname im Hinweis bereinigt');
+lfx_assert(!preg_match('/[\r\n<]/', $warn), 'kein Zeilenumbruch und kein Markup im Hinweis');
+// Dolibarr's trans() turns __tagspan__ into a tag: the hints must use the raw variant.
+$GLOBALS['langs'] = new class {
+	public function load($domain) {}
+	public function trans($key, ...$args) { return 'TRANS '.$key; }
+	public function transnoentitiesnoconv($key, ...$args) { return 'RAW '.$key; }
+};
+foreach ([[8], [3], [1, 5]] as $ids) {
+	$inv->billingIds = $ids;
+	$hints = array_filter(auvoerechnung_check_mandatory($inv, $bg8Seller), fn($h) => strpos($h, 'WarnBillingContact') !== false);
+	lfx_assert(count($hints) === 1 && strpos(reset($hints), 'RAW ') === 0, 'Hinweis ohne trans(), Kontakte '.json_encode($ids));
+}
+unset($GLOBALS['langs']);
+unset($GLOBALS['lfx_test_contacts'], $GLOBALS['lfx_test_contact_fetches']);
+lfx_reset();
+echo "U59 OK\n";
+
+// ---------------------------------------------------------------------------
 echo "\n=== Résultat ===\n";
 echo "Passed : $passed\n";
 echo "Failed : $failed\n";
