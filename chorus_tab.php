@@ -15,9 +15,15 @@
  */
 
 $res = 0;
-if (!$res && file_exists("../main.inc.php"))        $res = require "../main.inc.php";
-if (!$res && file_exists("../../main.inc.php"))     $res = require "../../main.inc.php";
-if (!$res && file_exists("../../../main.inc.php"))  $res = require "../../../main.inc.php";
+// Only along the path of the opened page: the module is in htdocs/ or in a folder like htdocs/custom/.
+// No relative paths and no web root: for a junction or symlink, or with several installations, they can belong to another Dolibarr.
+// Limit: if the server already resolves the link in SCRIPT_FILENAME, the opened instance cannot be known from it.
+foreach (array(2, 3) as $levels) {
+	if (!empty($_SERVER["SCRIPT_FILENAME"]) && file_exists(dirname($_SERVER["SCRIPT_FILENAME"], $levels)."/main.inc.php")) {
+		$res = require dirname($_SERVER["SCRIPT_FILENAME"], $levels)."/main.inc.php";
+		break;
+	}
+}
 if (!$res) die("Include of main fails");
 
 require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
