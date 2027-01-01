@@ -990,15 +990,32 @@ function auvoerechnung_check_mandatory($invoice, $mysoc)
 	}
 
 	$buyer = $invoice->thirdparty;
+	if (empty($buyer->name)) {
+		$warnings[] = auvoerechnung_trans('AuvoERechnungWarnBuyerName');
+	}
+	// BG-8: check the address that is written to the XML (billing contact or customer).
+	$billing = auvoerechnung_get_billing_contact($invoice);
+	$buyerAddress = auvoerechnung_get_buyer_address($invoice, $billing);
 	$buyerChecks = [
-		'name'    => 'AuvoERechnungWarnBuyerName',
-		'address' => 'AuvoERechnungWarnBuyerAddress',
-		'zip'     => 'AuvoERechnungWarnBuyerZip',
-		'town'    => 'AuvoERechnungWarnBuyerTown',
+		'line1'    => 'AuvoERechnungWarnBuyerAddress',
+		'postcode' => 'AuvoERechnungWarnBuyerZip',
+		'city'     => 'AuvoERechnungWarnBuyerTown',
 	];
 	foreach ($buyerChecks as $field => $transKey) {
-		if (empty($buyer->$field)) {
+		if (empty($buyerAddress[$field])) {
 			$warnings[] = auvoerechnung_trans($transKey);
+		}
+	}
+	if ($billing !== null) {
+		// The name goes to the log and the API: no line breaks, no markup.
+		$contactName = trim(preg_replace('/[\x00-\x1F\x7F]+/', ' ', strip_tags((string) $billing['contact']->getFullName(null))));
+		if ($billing['count'] > 1) {
+			$warnings[] = auvoerechnung_trans('AuvoERechnungWarnBillingContacts', $billing['count'], $contactName);
+		}
+		// The PDF prints the contact's company by default, BT-44 stays the customer.
+		$contactSocid = (int) ($billing['contact']->socid ?? 0);
+		if ($contactSocid > 0 && !empty($buyer->id) && $contactSocid !== (int) $buyer->id) {
+			$warnings[] = auvoerechnung_trans('AuvoERechnungWarnBillingContactOtherCompany', $contactName);
 		}
 	}
 
@@ -2454,6 +2471,88 @@ function auvoerechnung_invoice_date_option($invoice, $name)
 }
 
 /**
+ * Billing contact of the invoice, chosen exactly as Dolibarr's PDF templates do:
+ * the first id returned by getIdContact('external', 'BILLING'). liste_contact()
+ * sorts by last name and could pick a different contact than the PDF.
+ *
+ * @param object $invoice
+ * @return array{contact:object,count:int}|null  Null without a billing contact
+ */
+function auvoerechnung_get_billing_contact($invoice)
+{
+	if (!is_object($invoice) || !method_exists($invoice, 'getIdContact') || empty($invoice->id)) {
+		return null;
+	}
+	$ids = $invoice->getIdContact('external', 'BILLING');
+	if (!is_array($ids) || empty($ids[0])) {
+		return null;
+	}
+	require_once DOL_DOCUMENT_ROOT.'/contact/class/contact.class.php';
+	$contact = new Contact($invoice->db);
+	if ($contact->fetch((int) $ids[0]) <= 0) {
+		return null;
+	}
+	return ['contact' => $contact, 'count' => count($ids)];
+}
+
+/**
+ * Postal address of a third party or the own company in the model format (BG-5/BG-8).
+ *
+ * @param object|null $party
+ * @return array{postcode:string,line1:string,city:string,country:string}
+ */
+function auvoerechnung_party_address($party)
+{
+	return [
+		'postcode' => (string) ($party->zip ?? ''),
+		'line1'    => (string) ($party->address ?? ''),
+		'city'     => (string) ($party->town ?? ''),
+		'country'  => !empty($party->country_code) ? $party->country_code : auvoerechnung_default_country(),
+	];
+}
+
+/**
+ * Postal address of a contact in the model format (BG-8/BG-15).
+ *
+ * @param object $contact
+ * @param string $fallbackCountry  Country code if the contact has none
+ * @return array{postcode:string,line1:string,city:string,country:string}
+ */
+function auvoerechnung_contact_address($contact, $fallbackCountry)
+{
+	return [
+		'postcode' => trim((string) ($contact->zip ?? '')),
+		'line1'    => trim((string) ($contact->address ?? '')),
+		'city'     => trim((string) ($contact->town ?? '')),
+		'country'  => !empty($contact->country_code) ? $contact->country_code : $fallbackCountry,
+	];
+}
+
+/**
+ * Buyer's postal address (BG-8): the billing contact's address if it has street,
+ * post code and city, otherwise the customer's address as a whole (never a mix).
+ * A contact without a country gets the customer's country.
+ *
+ * This is the postal address only. The customer's own country (thirdparty) still
+ * decides on VAT categories, identifiers and the delivery country.
+ *
+ * @param object     $invoice  Invoice (thirdparty loaded)
+ * @param array|null $billing  Result of auvoerechnung_get_billing_contact()
+ * @return array{postcode:string,line1:string,city:string,country:string}
+ */
+function auvoerechnung_get_buyer_address($invoice, $billing)
+{
+	$customerAddress = auvoerechnung_party_address($invoice->thirdparty ?? null);
+	if ($billing !== null) {
+		$address = auvoerechnung_contact_address($billing['contact'], $customerAddress['country']);
+		if ($address['postcode'] !== '' && $address['line1'] !== '' && $address['city'] !== '') {
+			return $address;
+		}
+	}
+	return $customerAddress;
+}
+
+/**
  * Delivery location (BG-13): first external "delivery" (SHIPPING) contact
  * linked to the invoice. Name (BT-70): contact's full name, or their company;
  * address (BG-15): the contact's address, defaulting the country to the buyer's.
@@ -2483,12 +2582,7 @@ function auvoerechnung_get_ship_to($invoice)
 	$buyerCountry = !empty($invoice->thirdparty->country_code) ? $invoice->thirdparty->country_code : auvoerechnung_default_country();
 	return [
 		'name'    => $name,
-		'address' => [
-			'postcode' => trim((string) ($c->zip ?? '')),
-			'line1'    => trim((string) ($c->address ?? '')),
-			'city'     => trim((string) ($c->town ?? '')),
-			'country'  => !empty($c->country_code) ? $c->country_code : $buyerCountry,
-		],
+		'address' => auvoerechnung_contact_address($c, $buyerCountry),
 	];
 }
 
@@ -2598,7 +2692,8 @@ function auvoerechnung_check_xrechnung($invoice, $mysoc)
 	if (empty($mysoc->zip) || empty($mysoc->town)) {
 		$problems[] = auvoerechnung_trans('AuvoERechnungXrMissingSellerZipTown');
 	}
-	if (empty($buyer->zip) || empty($buyer->town)) {
+	$buyerAddress = auvoerechnung_get_buyer_address($invoice, auvoerechnung_get_billing_contact($invoice));
+	if (empty($buyerAddress['postcode']) || empty($buyerAddress['city'])) {
 		$problems[] = auvoerechnung_trans('AuvoERechnungXrMissingBuyerZipTown');
 	}
 	// BG-16 (BR-DE-1, BR-DE-23-a): bank transfer requires an IBAN.
