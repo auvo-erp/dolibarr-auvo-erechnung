@@ -130,6 +130,7 @@ AuvoERechnungWarnBuyerAddress = Adresse des Käufers fehlt
 AuvoERechnungWarnBuyerZip = Postleitzahl des Käufers fehlt
 AuvoERechnungWarnBuyerTown = Ort des Käufers fehlt
 AuvoERechnungWarnBillingContacts = An der Rechnung sind %s Rechnungskontakte zugeordnet — wie in der PDF gilt der erste (%s). Seine Anschrift steht als Käuferanschrift (BG-8) im XML; ist sie unvollständig (Straße, PLZ, Ort), gilt weiterhin die Kundenanschrift
+AuvoERechnungWarnBillingContactIncomplete = Beim Rechnungskontakt %s fehlt PLZ oder Ort — die PDF zeigt seine unvollständige Anschrift, im XML steht die Kundenanschrift (BG-8)
 AuvoERechnungWarnBillingContactOtherCompany = Der Rechnungskontakt %s gehört zu einer anderen Firma als die Rechnung — Käufername (BT-44) und USt-IdNr. im XML bleiben die des Kunden, die PDF kann den Namen der anderen Firma zeigen
 AuvoERechnungWarnBuyerEndpoint = Elektronische Adresse des Käufers fehlt (keine SIREN/SIRET, keine E-Mail) — Pflicht nach BR-FR-12 (BT-49)
 AuvoERechnungWarnBuyerSIRENRouting = SIREN/SIRET des Käufers fehlt — erforderlich für das Routing im Netzwerk der zugelassenen Plattformen (Endpoint BT-49, schemeID 0225); eine E-Mail allein ist nicht routbar

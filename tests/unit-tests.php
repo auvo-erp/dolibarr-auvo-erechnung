@@ -2475,6 +2475,7 @@ $GLOBALS['lfx_test_contacts'] = [
 	4 => ['lastname' => 'Ohne Land', 'socid' => 100, 'address' => 'Landlos 4', 'zip' => '80331', 'town' => 'München'],
 	5 => ['lastname' => 'Wien', 'socid' => 100, 'address' => 'Ring 5', 'zip' => '1010', 'town' => 'Wien', 'country_code' => 'AT'],
 	6 => ['lastname' => 'Fremd', 'socid' => 200, 'address' => 'Fremdweg 6', 'zip' => '20095', 'town' => 'Hamburg', 'country_code' => 'DE'],
+	9 => ['lastname' => 'Ohne Ort', 'socid' => 100, 'address' => 'Ortlos 9', 'zip' => '50667'],
 	7 => ['lastname' => 'Leerzeichen', 'socid' => 100, 'address' => ' ', 'zip' => '50667', 'town' => 'Köln'],
 ];
 $bg8Seller = lfx_make_party(['id' => 1, 'name' => 'Muster GmbH', 'country_code' => 'DE', 'zip' => '56357', 'town' => 'Miehlen', 'address' => 'Weg 2',
@@ -2496,12 +2497,14 @@ $bg8Cases = [
 	'vollständig'               => [[1], ['Rechnungsweg 7', '50667', 'Köln', 'DE']],
 	'ohne Anschrift'            => [[2], $customerAddr],
 	'teilweise'                 => [[3], $customerAddr],
+	'Ort fehlt'                 => [[9], $customerAddr],
 	'nur Leerzeichen'           => [[7], $customerAddr],
 	'Land fehlt'                => [[4], ['Landlos 4', '80331', 'München', 'DE']],
 	'Kontakt in AT'             => [[5], ['Ring 5', '1010', 'Wien', 'AT']],
 	'andere Firma'              => [[6], ['Fremdweg 6', '20095', 'Hamburg', 'DE']],
 	'mehrere'                   => [[1, 5], ['Rechnungsweg 7', '50667', 'Köln', 'DE']],
 	'mehrere, erster ohne Adr.' => [[2, 1], $customerAddr],
+	'mehrere, erster teilweise' => [[3, 1], $customerAddr],
 	'Kontakt nicht ladbar'      => [[99], $customerAddr],
 ];
 $buyerBefore = serialize($bg8Buyer);
@@ -2525,6 +2528,7 @@ foreach ($bg8Cases as $label => [$ids, $expected]) {
 	$warn = auvoerechnung_check_mandatory($inv, $bg8Seller);
 	lfx_assert_eq($ids === [] ? 0 : 1, $GLOBALS['lfx_test_contact_fetches'], "$label : Kontakt nur einmal geladen");
 	lfx_assert_eq(count($ids) > 1, lfx_contains($warn, 'AuvoERechnungWarnBillingContacts'), "$label : Hinweis mehrere Kontakte");
+	lfx_assert_eq(in_array($ids, [[3], [9]], true), lfx_contains($warn, 'AuvoERechnungWarnBillingContactIncomplete'), "$label : Hinweis unvollständige Anschrift");
 	lfx_assert_eq($ids === [6], lfx_contains($warn, 'AuvoERechnungWarnBillingContactOtherCompany'), "$label : Hinweis andere Firma");
 }
 lfx_assert_eq($buyerBefore, serialize($bg8Buyer), 'Kundenobjekt bleibt unverändert');

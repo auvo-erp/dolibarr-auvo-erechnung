@@ -1011,6 +1011,13 @@ function auvoerechnung_check_mandatory($invoice, $mysoc)
 		$contactName = trim(preg_replace('/[\x00-\x1F\x7F]+/', ' ', strip_tags((string) $billing['contact']->getFullName(null))));
 		if ($billing['count'] > 1) {
 			$warnings[] = auvoerechnung_trans('AuvoERechnungWarnBillingContacts', $billing['count'], $contactName);
+		} else {
+			// The PDF prints a contact address as soon as it has a street, even without
+			// post code or city. With several contacts the hint above covers this.
+			$contactAddress = auvoerechnung_contact_address($billing['contact'], '');
+			if ($contactAddress['line1'] !== '' && ($contactAddress['postcode'] === '' || $contactAddress['city'] === '')) {
+				$warnings[] = auvoerechnung_trans('AuvoERechnungWarnBillingContactIncomplete', $contactName);
+			}
 		}
 		// The PDF prints the contact's company by default, BT-44 stays the customer.
 		$contactSocid = (int) ($billing['contact']->socid ?? 0);
