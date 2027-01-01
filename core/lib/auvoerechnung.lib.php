@@ -1007,22 +1007,23 @@ function auvoerechnung_check_mandatory($invoice, $mysoc)
 		}
 	}
 	if ($billing !== null) {
-		// The name goes to the log and the API: no line breaks, no markup.
+		// The name goes to the log and the API: no line breaks, no markup. The hints use trans_raw()
+		// because trans() turns placeholders such as __tagspan__ in the name into tags.
 		$contactName = trim(preg_replace('/[\x00-\x1F\x7F]+/', ' ', strip_tags((string) $billing['contact']->getFullName(null))));
 		if ($billing['count'] > 1) {
-			$warnings[] = auvoerechnung_trans('AuvoERechnungWarnBillingContacts', $billing['count'], $contactName);
+			$warnings[] = auvoerechnung_trans_raw('AuvoERechnungWarnBillingContacts', $billing['count'], $contactName);
 		} else {
-			// The PDF prints a contact address as soon as it has a street, even without
+			// The PDF templates of Dolibarr print a contact address as soon as it has a street, even without
 			// post code or city. With several contacts the hint above covers this.
 			$contactAddress = auvoerechnung_contact_address($billing['contact'], '');
 			if ($contactAddress['line1'] !== '' && ($contactAddress['postcode'] === '' || $contactAddress['city'] === '')) {
-				$warnings[] = auvoerechnung_trans('AuvoERechnungWarnBillingContactIncomplete', $contactName);
+				$warnings[] = auvoerechnung_trans_raw('AuvoERechnungWarnBillingContactIncomplete', $contactName);
 			}
 		}
-		// The PDF prints the contact's company by default, BT-44 stays the customer.
+		// Dolibarr's templates print the contact's company by default, BT-44 stays the customer.
 		$contactSocid = (int) ($billing['contact']->socid ?? 0);
 		if ($contactSocid > 0 && !empty($buyer->id) && $contactSocid !== (int) $buyer->id) {
-			$warnings[] = auvoerechnung_trans('AuvoERechnungWarnBillingContactOtherCompany', $contactName);
+			$warnings[] = auvoerechnung_trans_raw('AuvoERechnungWarnBillingContactOtherCompany', $contactName);
 		}
 	}
 

@@ -2567,6 +2567,18 @@ $inv->billingIds = [8];
 $warn = implode('|', auvoerechnung_check_mandatory($inv, $bg8Seller));
 lfx_assert(strpos($warn, 'Zeile1 Zeile2 Z') !== false, 'Kontaktname im Hinweis bereinigt');
 lfx_assert(!preg_match('/[\r\n<]/', $warn), 'kein Zeilenumbruch und kein Markup im Hinweis');
+// Dolibarr's trans() turns __tagspan__ into a tag: the hints must use the raw variant.
+$GLOBALS['langs'] = new class {
+	public function load($domain) {}
+	public function trans($key, ...$args) { return 'TRANS '.$key; }
+	public function transnoentitiesnoconv($key, ...$args) { return 'RAW '.$key; }
+};
+foreach ([[8], [3], [1, 5]] as $ids) {
+	$inv->billingIds = $ids;
+	$hints = array_filter(auvoerechnung_check_mandatory($inv, $bg8Seller), fn($h) => strpos($h, 'WarnBillingContact') !== false);
+	lfx_assert(count($hints) === 1 && strpos(reset($hints), 'RAW ') === 0, 'Hinweis ohne trans(), Kontakte '.json_encode($ids));
+}
+unset($GLOBALS['langs']);
 unset($GLOBALS['lfx_test_contacts'], $GLOBALS['lfx_test_contact_fetches']);
 lfx_reset();
 echo "U59 OK\n";
