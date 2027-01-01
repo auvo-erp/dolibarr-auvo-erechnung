@@ -582,7 +582,7 @@ php tests/run-tests.php   # exit 0 = OK, 1 = Fehlschlag
 
 > Hinweis: Das Modul hieß früher LemonFacturX, AuvoZugferd und DoliZUGFeRD. In älteren Einträgen sind Klassen-, Konstanten-, Datei- und Repo-Namen an die heutigen Namen (`auvoerechnung`, `AUVOERECHNUNG_*`) angepasst.
 
-### 5.4.2 (in Arbeit)
+### 5.4.2 — Rechnungskontakt, Bruttopreise, Verkäufer außerhalb DE/FR (Januar 2027)
 
 - **Kundennummer des Käufers (BT-46):** Der Kunden-Code des Kunden aus Dolibarr (Kundenkarte → Kunden-Code) steht jetzt als Käuferkennung im XML (CII `BuyerTradeParty/ram:ID`, UBL `PartyIdentification`). Bei einem französischen Kunden mit gültiger SIRET bleibt die SIRET die Käuferkennung, auch im Chorus-Pro-Profil. Ist kein Kunden-Code vergeben, fehlt BT-46 wie bisher. Gemeldet in Issue #7.
 - **Käuferanschrift vom Rechnungskontakt (BG-8):** Hat die Rechnung einen Rechnungskontakt mit Straße, PLZ und Ort, steht dessen Anschrift jetzt auch im XML, in allen Profilen. Die PDF-Vorlagen von Dolibarr drucken sie schon; bei ODT-Vorlagen hängt es von den Platzhaltern ab (siehe „Unterstützung von ODT-Vorlagen“). Fehlt das Land am Kontakt, gilt das des Kunden. Ist die Anschrift unvollständig, bleibt es bei der Kundenkarte. Name, USt-IdNr., elektronische Adresse und Steuerlogik ändern sich dadurch nicht. Bei mehreren Rechnungskontakten gilt der erste, wie in den Dokumentvorlagen von Dolibarr; darauf, auf einen Kontakt mit Straße, aber ohne PLZ oder Ort, und auf einen Kontakt einer anderen Firma weist das Modul beim Erzeugen der PDF hin (Issue #12).
