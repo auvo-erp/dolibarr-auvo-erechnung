@@ -353,6 +353,41 @@ lfx_assert(!empty($w), 'warning d\'écart d\'arrondi émis');
 echo "U08 OK\n";
 
 // ---------------------------------------------------------------------------
+$currentTest = 'U08b prix TTC : TVA Dolibarr conservée dans la tolérance (issue #13)';
+lfx_reset();
+$inv = new LfxFakeInvoice();
+$inv->ref = 'FA2701-0013';
+$inv->thirdparty = lfx_make_party();
+// Gross prices 2.99 and 2 x 1.90 at 19 %: Dolibarr rounds each line, 1.09 VAT instead of 5.70 x 19 % = 1.08.
+$inv->lines = [lfx_make_line(2.51, 19.0, 0.48, 1.0, 'Artikel A'), lfx_make_line(3.19, 19.0, 0.61, 2.0, 'Artikel B')];
+$inv->total_ht = 5.70;
+$inv->total_tva = 1.09;
+$inv->total_ttc = 6.79;
+$w = [];
+$xml = auvoerechnung_build_xml($inv, $mysoc, $w);
+lfx_std_validate($xml, $xsdPath);
+$xp = lfx_xpath($xml);
+lfx_assert_eq('1.09', lfx_xp_str($xp, '//ram:ApplicableHeaderTradeSettlement/ram:ApplicableTradeTax/ram:CalculatedAmount'), 'TVA Dolibarr 1.09 conservée (écart 0.01, 2 lignes)');
+lfx_assert_eq('6.79', lfx_xp_str($xp, '//ram:GrandTotalAmount'), 'BT-112 = total Dolibarr 6.79');
+lfx_assert(strpos(implode(' ', $w), 'WarnTaxRecomputed') === false && strpos(implode(' ', $w), 'WarnTotalsMismatch') === false, 'pas de recalcul BR-CO-17 ni écart de total');
+lfx_assert(empty(auvoerechnung_validate_business_rules($xml)), 'règles métier OK');
+// A gap beyond one cent per line is not rounding: recomputed from the base.
+lfx_reset();
+$inv = new LfxFakeInvoice();
+$inv->ref = 'FA2701-0014';
+$inv->thirdparty = lfx_make_party();
+$inv->lines = [lfx_make_line(10.00, 19.0, 1.93, 1.0, 'Artikel C')];
+$inv->total_ht = 10.00;
+$inv->total_tva = 1.93;
+$inv->total_ttc = 11.93;
+$w = [];
+$xml = auvoerechnung_build_xml($inv, $mysoc, $w);
+$xp = lfx_xpath($xml);
+lfx_assert_eq('1.90', lfx_xp_str($xp, '//ram:ApplicableHeaderTradeSettlement/ram:ApplicableTradeTax/ram:CalculatedAmount'), 'écart 0.03 sur 1 ligne : TVA recalculée');
+lfx_assert(strpos(implode(' ', $w), 'WarnTaxRecomputed') !== false, 'avertissement de recalcul émis');
+echo "U08b OK\n";
+
+// ---------------------------------------------------------------------------
 $currentTest = 'U09 finale avec acompte (BT-113 + BG-3)';
 lfx_reset([], ['iban' => 'FR7630006000011234567890189', 'bic' => 'AGRIFRPP'], [
 	'societe_remise_except' => [(object) ['fk_facture_source' => 9]],

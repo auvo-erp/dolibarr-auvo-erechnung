@@ -236,8 +236,9 @@ function auvoerechnung_validate_business_rules($xml)
 			$hasK = true;
 		}
 
-		// BR-CO-17: tax amount = base x rate, rounded to 2 decimals (+/- 0.01).
-		if ($rate !== null && abs($calc - round($basis * $rate / 100, 2)) > 0.0105) {
+		// BR-CO-17: tax amount = base x rate, rounded to 2 decimals. The EN16931
+		// Schematron accepts +/- 1.00 (the builder keeps a narrower limit, issue #13).
+		if ($rate !== null && abs($calc - round($basis * $rate / 100, 2)) > 1.0005) {
 			$violations[] = auvoerechnung_rule_msg('BR-CO-17', 'AuvoERechnungRuleCO17', sprintf('%.2f', $calc), sprintf('%.2f', $basis), sprintf('%.2f', $rate), sprintf('%.2f', round($basis * $rate / 100, 2)));
 		}
 		// Base per (category, rate) = line sum - allowances + charges in that category.

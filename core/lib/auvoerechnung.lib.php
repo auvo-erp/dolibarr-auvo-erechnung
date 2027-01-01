@@ -803,9 +803,12 @@ function auvoerechnung_resolve_business_process($billableLines, $typeCode, $prep
  *
  * Reconcile taxes in priority order:
  *  1. sum(tax) == invoice total_tva (apply rounding difference to the largest group)
- *  2. BR-CO-17: each group must remain within +/-0.01 of base × rate; otherwise
- *     recalculate the group's tax from its base and issue a warning (build_xml
- *     reports any remaining difference from Dolibarr's gross total).
+ *  2. BR-CO-17: each group must remain within 0.01 per line or allowance of the
+ *     group (at most 0.99, below the Schematron tolerance of 1.00) of base × rate;
+ *     otherwise recalculate the group's tax from its base and issue a warning
+ *     (build_xml reports any remaining difference from Dolibarr's gross total).
+ *     Gross prices round per line, so Dolibarr's tax may differ by up to half a
+ *     cent per line from base × rate (issue #13).
  *
  * @param array  $prepared       ['lines' => [...], 'allowances' => [...]] (cf. prepare_lines)
  * @param object $invoice        Dolibarr invoice
@@ -816,8 +819,10 @@ function auvoerechnung_resolve_business_process($billableLines, $typeCode, $prep
 function auvoerechnung_get_tax_breakdown($prepared, $invoice, $sign = 1.0, &$buildWarnings = [])
 {
 	$breakdown = [];
-	$accumulate = function ($taxCat, $rate, $base, $tax) use (&$breakdown) {
+	$itemCount = [];
+	$accumulate = function ($taxCat, $rate, $base, $tax) use (&$breakdown, &$itemCount) {
 		$key = $taxCat['code'].'|'.(float) $rate;
+		$itemCount[$key] = ($itemCount[$key] ?? 0) + 1;
 		if (!isset($breakdown[$key])) {
 			$breakdown[$key] = [
 				'base'         => 0.0,
@@ -878,17 +883,20 @@ function auvoerechnung_get_tax_breakdown($prepared, $invoice, $sign = 1.0, &$bui
 		}
 	}
 
-	// BR-CO-17 safeguard: a group's tax must not differ from base × rate by more
-	// than one cent (otherwise Schematron rejects it). If the adjustment above
-	// (or accumulated line-level rounding) exceeds the tolerance, recalculate
-	// the group's tax from its base. XML EN16931 validity takes priority; any
-	// difference from Dolibarr totals is reported later.
+	// BR-CO-17 safeguard: the Schematron accepts a group's tax within 1.00 of
+	// base × rate. Keep Dolibarr's tax while it differs by at most one cent per
+	// line or allowance of the group (per-line rounding, e.g. gross prices,
+	// issue #13), capped at 0.99. Beyond that, recalculate the group's tax from
+	// its base: a larger gap points to an error, not to rounding. XML EN16931
+	// validity takes priority; any difference from Dolibarr totals is reported later.
+	// The small epsilon absorbs float noise (1.09 - 1.08 = 0.010000000000000009).
 	foreach ($breakdown as $key => $b) {
 		if ($b['rate'] <= 0) {
 			continue;
 		}
 		$expected = round($b['base'] * $b['rate'] / 100, 2);
-		if (abs($b['tax'] - $expected) > 0.01) {
+		$tolerance = min(0.01 * max(1, $itemCount[$key] ?? 1), 0.99);
+		if (abs($b['tax'] - $expected) > $tolerance + 0.0005) {
 			$buildWarnings[] = auvoerechnung_trans('AuvoERechnungWarnTaxRecomputed', $b['categoryCode'].' '.$b['rate'].'%', auvoerechnung_format_amount($expected), auvoerechnung_format_amount($b['tax']));
 			$breakdown[$key]['tax'] = $expected;
 		}
