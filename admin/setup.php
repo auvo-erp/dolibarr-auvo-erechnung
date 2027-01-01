@@ -13,15 +13,14 @@
 
 // Charger l'environnement Dolibarr
 $res = 0;
-// Web root known to Apache; also works when this module is mounted as a symlink or junction.
-if (!$res && !empty($_SERVER["CONTEXT_DOCUMENT_ROOT"])) {
-	$res = @include $_SERVER["CONTEXT_DOCUMENT_ROOT"]."/main.inc.php";
-}
-if (!$res && file_exists("../../main.inc.php")) {
-	$res = @include "../../main.inc.php";
-}
-if (!$res && file_exists("../../../main.inc.php")) {
-	$res = @include "../../../main.inc.php";
+// Only along the path of the opened page: the module is in htdocs/ or in a folder like htdocs/custom/.
+// No relative paths and no web root: for a junction or symlink, or with several installations, they can belong to another Dolibarr.
+// Limit: if the server already resolves the link in SCRIPT_FILENAME, the opened instance cannot be known from it.
+foreach (array(3, 4) as $levels) {
+	if (!empty($_SERVER["SCRIPT_FILENAME"]) && file_exists(dirname($_SERVER["SCRIPT_FILENAME"], $levels)."/main.inc.php")) {
+		$res = require dirname($_SERVER["SCRIPT_FILENAME"], $levels)."/main.inc.php";
+		break;
+	}
 }
 if (!$res) {
 	die("Include of main fails");

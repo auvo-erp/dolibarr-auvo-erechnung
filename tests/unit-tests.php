@@ -2385,6 +2385,67 @@ if (DIRECTORY_SEPARATOR === '/' && function_exists('exec')) {
 echo "U57 OK\n";
 
 // ---------------------------------------------------------------------------
+$currentTest = 'U57bis main.inc.php of the opened instance (junction, nested installation)';
+$mainRoot = str_replace('\\', '/', sys_get_temp_dir()).'/lfx-main-'.bin2hex(random_bytes(8));
+mkdir($mainRoot, 0700);
+// Outer Dolibarr in the web root, a second one in /test, and two targets of a junction: a folder outside any Dolibarr
+// and one inside a third Dolibarr (host).
+$mainDirs = ['/htdocs/custom/auvoerechnung/admin', '/htdocs/test/custom/auvoerechnung/admin', '/clones/modules/auvoerechnung/admin', '/host/custom/auvoerechnung/admin'];
+foreach ($mainDirs as $d) {
+	mkdir($mainRoot.$d, 0700, true);
+}
+file_put_contents($mainRoot.'/htdocs/main.inc.php', '<?php $GLOBALS["lfx_main"] = "outer";');
+file_put_contents($mainRoot.'/htdocs/test/main.inc.php', '<?php $GLOBALS["lfx_main"] = "inner";');
+file_put_contents($mainRoot.'/host/main.inc.php', '<?php $GLOBALS["lfx_main"] = "host";');
+/** Run only the lookup at the top of an entry page; $cwd is the real folder, $script the path the web server opened. */
+$lookupMain = function ($page, $cwd, $script, $docRoot) {
+	$src = str_replace("\r\n", "\n", file_get_contents(dirname(__DIR__).'/'.$page));
+	$from = strpos($src, '$res = 0;');
+	$to = strrpos(substr($src, 0, strpos($src, 'Include of main fails')), 'if (!$res) ');
+	$GLOBALS['lfx_main'] = null;
+	$server = $_SERVER;
+	$oldCwd = getcwd();
+	$_SERVER['SCRIPT_FILENAME'] = $script;
+	$_SERVER['CONTEXT_DOCUMENT_ROOT'] = $docRoot;
+	chdir($cwd);
+	eval(substr($src, $from, $to - $from));
+	chdir($oldCwd);
+	$_SERVER = $server;
+	return $GLOBALS['lfx_main'];
+};
+foreach (['admin/setup.php' => '/admin', 'chorus_tab.php' => ''] as $page => $sub) {
+	$web = $mainRoot.'/htdocs';
+	$clone = $mainRoot.'/clones/modules/auvoerechnung'.$sub;
+	$outer = '/custom/auvoerechnung/'.$page;
+	lfx_assert_eq('outer', $lookupMain($page, $web.'/custom/auvoerechnung'.$sub, $web.$outer, $web), "$page : normal installation");
+	lfx_assert_eq('inner', $lookupMain($page, $web.'/test/custom/auvoerechnung'.$sub, $web.'/test'.$outer, $web), "$page : nested installation, module copied");
+	lfx_assert_eq('outer', $lookupMain($page, $clone, $web.$outer, $web), "$page : junction");
+	lfx_assert_eq('inner', $lookupMain($page, $clone, $web.'/test'.$outer, $web), "$page : nested installation, junction");
+	lfx_assert_eq('inner', $lookupMain($page, $clone, $web.'/test/auvoerechnung/'.$page, $web), "$page : nested installation, junction directly in htdocs");
+	lfx_assert_eq('outer', $lookupMain($page, $clone, $web.'/auvoerechnung/'.$page, ''), "$page : junction directly in htdocs, no web root known");
+	$host = $mainRoot.'/host/custom/auvoerechnung'.$sub;
+	lfx_assert_eq('outer', $lookupMain($page, $host, $web.$outer, $web), "$page : junction to a module inside another Dolibarr");
+	lfx_assert_eq('inner', $lookupMain($page, $host, $web.'/test'.$outer, $web), "$page : nested installation, junction to a module inside another Dolibarr");
+	// In doubt the page stops instead of loading another instance.
+	lfx_assert_eq(null, $lookupMain($page, $clone, $clone.'/'.basename($page), $web), "$page : path of the instance unknown");
+	lfx_assert_eq(null, $lookupMain($page, $host, '', $web), "$page : no SCRIPT_FILENAME");
+	lfx_assert_eq(null, $lookupMain($page, $clone, $web.'/ext/group/auvoerechnung/'.$page, $web), "$page : deeper folders are not searched");
+	// Known limit: a server that already resolves the link only names the target, so its Dolibarr is found.
+	lfx_assert_eq('host', $lookupMain($page, $host, $host.'/'.basename($page), $web), "$page : link already resolved, target inside another Dolibarr");
+}
+unlink($mainRoot.'/htdocs/main.inc.php');
+unlink($mainRoot.'/htdocs/test/main.inc.php');
+unlink($mainRoot.'/host/main.inc.php');
+foreach ($mainDirs as $d) {
+	for (; strlen($d) > 1; $d = str_replace('\\', '/', dirname($d))) {
+		@rmdir($mainRoot.$d); // shared parents go with the last branch
+	}
+}
+rmdir($mainRoot);
+unset($GLOBALS['lfx_main']);
+echo "U57bis OK\n";
+
+// ---------------------------------------------------------------------------
 $currentTest = 'U58 Kundennummer des Käufers (BT-46) = code client';
 lfx_reset([
 	'AUVOERECHNUNG_CONTACT_NAME' => 'Erika Mustermann',
